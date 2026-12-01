@@ -1,0 +1,8 @@
+{
+  "name": "bun-rn-compat-probe",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    "./shim": "./shim.ts"
+  }
+}

@@ -27,6 +27,7 @@ const INSTALL_LOCK_DIR = path.join(REPO_ROOT, ".virt-rn-fixture", ".install-lock
  * installs are infrequent (stamp-gated) so a single lock is enough.
  */
 export async function withInstallLock<T>(fn: () => Promise<T>): Promise<T> {
+  mkdirSync(path.dirname(INSTALL_LOCK_DIR), { recursive: true });
   const deadline = Date.now() + 120_000;
   for (;;) {
     try {

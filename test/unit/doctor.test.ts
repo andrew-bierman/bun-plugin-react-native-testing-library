@@ -11,9 +11,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { runDoctorAudit, scaffoldShim } from "../../src/doctor.ts";
+import { COMPAT_APP, installCompatApp } from "../helpers/compat-package-fixture.ts";
 
 const REAL_WORLD = path.resolve(import.meta.dir, "../../test/real-world");
-const COMPAT_APP = path.resolve(import.meta.dir, "../../test/fixtures/compat-packages/app");
 
 describe("doctor: audit", () => {
   test("plans shims read-only against the real-world sandbox", () => {
@@ -79,11 +79,14 @@ describe("doctor: audit", () => {
     }
   });
 
-  test("compat package load errors surface in the report", () => {
+  test("compat package load errors surface in the report", async () => {
+    await installCompatApp();
     const report = runDoctorAudit(COMPAT_APP);
     const probe = report.packages.find((p) => p.name === "bun-rn-compat-probe");
     expect(probe?.loaded).toBe(true);
     expect(probe?.shims).toContain("probe-package-shim");
+    const empty = report.packages.find((p) => p.name === "bun-rn-compat-empty");
+    expect(empty?.errors[0]).toMatch(/did not export an array of shims/);
   });
 });
 

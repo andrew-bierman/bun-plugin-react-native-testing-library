@@ -15,6 +15,9 @@ import { discoverCompatPackages, loadCompatPackageShims } from "../../src/compat
 import { registerCompat } from "../../src/index.ts";
 
 import { pluginSourceStamp, withInstallLock } from "../helpers/sandbox-stamp.ts";
+import { COMPAT_APP, COMPAT_PROBE, installCompatApp } from "../helpers/compat-package-fixture.ts";
+
+beforeAll(installCompatApp, 60_000);
 
 describe("contract: compat package discovery", () => {
   test("finds bun-rn-compat-* dependencies and devDependencies", () => {
@@ -60,30 +63,18 @@ describe("contract: compat package discovery", () => {
 });
 
 describe("contract: compat package loading", () => {
-  const FIXTURES = path.join(import.meta.dir, "../fixtures/compat-packages");
-
   test("loads shims from the ./shim export", () => {
-    const loaded = loadCompatPackageShims("bun-rn-compat-probe", FIXTURES);
+    const loaded = loadCompatPackageShims("bun-rn-compat-probe", COMPAT_APP);
     expect(loaded.errors).toEqual([]);
     expect(loaded.shims.map((s) => s.name)).toEqual(["probe-package-shim"]);
   });
 
   test("a package without a shim export is a reported error, not a silent skip", () => {
-    const loaded = loadCompatPackageShimSafe("bun-rn-compat-empty", FIXTURES);
+    const loaded = loadCompatPackageShims("bun-rn-compat-empty", COMPAT_APP);
     expect(loaded.shims).toEqual([]);
     expect(loaded.errors[0]).toMatch(/did not export an array of shims/);
   });
 });
-
-// Wrapper so a package that cannot resolve at all does not crash the test on
-// require of a bare specifier falling back to cwd resolution.
-function loadCompatPackageShimSafe(name: string, cwd: string) {
-  try {
-    return loadCompatPackageShims(name, cwd);
-  } catch (err) {
-    return { name, shims: [], errors: [err instanceof Error ? err.message : String(err)] };
-  }
-}
 
 describe("contract: compat package under a real preload spawn", () => {
   const ROOT = path.resolve(import.meta.dir, "../..");
@@ -103,7 +94,7 @@ describe("contract: compat package under a real preload spawn", () => {
           "react-native": "0.87.1",
           "@testing-library/react-native": "14.0.1",
           "test-renderer": "1.2.0",
-          "bun-rn-compat-probe": `file:${path.join(import.meta.dir, "../fixtures/compat-packages/node_modules/bun-rn-compat-probe")}`,
+          "bun-rn-compat-probe": `file:${COMPAT_PROBE}`,
         },
         pluginSourceStamp: pluginSourceStamp(),
       },
@@ -154,41 +145,11 @@ test("compat package shim registered via preload discovery", () => {
   }, 180_000);
 });
 
-const SANDBOX = path.join(import.meta.dir, "../fixtures/compat-packages/app");
-
 describe("registerCompat: installed package activates", () => {
-  beforeAll(async () => {
-    mkdirSync(SANDBOX, { recursive: true });
-    writeFileSync(
-      path.join(SANDBOX, "package.json"),
-      JSON.stringify(
-        {
-          name: "compat-packages-app",
-          type: "module",
-          private: true,
-          dependencies: {
-            react: "19.2.8",
-            "bun-rn-compat-probe": `file:${path.join(import.meta.dir, "../fixtures/compat-packages/node_modules/bun-rn-compat-probe")}`,
-          },
-        },
-        null,
-        2,
-      ),
-    );
-    await withInstallLock(async () => {
-      const install = Bun.spawn({ cmd: [process.execPath, "install"], cwd: SANDBOX, stdout: "pipe", stderr: "pipe" });
-      const code = await install.exited;
-      if (code !== 0) {
-        const err = await new Response(install.stderr).text();
-        throw new Error(`compat-packages app install failed: ${err.slice(-400)}`);
-      }
-    });
-  });
-
   test("shim from an installed bun-rn-compat-* dependency activates via registerCompat", () => {
     const prev = process.cwd();
     try {
-      process.chdir(SANDBOX);
+      process.chdir(COMPAT_APP);
       const g = globalThis as typeof globalThis & Record<string, unknown>;
       const result = registerCompat();
       expect(result.activated).toContain("probe-package-shim");
