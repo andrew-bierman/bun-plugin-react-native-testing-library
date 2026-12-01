@@ -105,6 +105,13 @@ export function createReactNativePlugin(options: PluginOptions = {}): BunPlugin 
           return;
         }
 
+        // Expo Asset imports a named transformer that its native delegate does not export.
+        if (
+          args.path === "./resolveAssetSource" &&
+          /[\\/]node_modules[\\/]expo-asset[\\/](?:src|build)[\\/]Asset\.fx\./.test(args.importer)
+        ) {
+          return;
+        }
         const importerDir = args.importer ? path.dirname(args.importer) : process.cwd();
         const resolved = resolvePlatformFile(args.path, importerDir, config.platform, existsSync);
 

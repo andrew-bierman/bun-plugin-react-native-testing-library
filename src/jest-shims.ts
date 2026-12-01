@@ -3,7 +3,7 @@
  * Fills gaps RNTL / library mocks probe (`advanceTimersByTimeAsync`, etc.).
  */
 
-import path from "node:path";
+import { createRequire } from "node:module";
 
 type JestLike = Record<string, unknown>;
 
@@ -16,7 +16,7 @@ let warnedJestMock = false;
 function resolveCallerFile(): string | null {
   const stack = new Error().stack?.split("\n") ?? [];
   for (const line of stack) {
-    const match = /((?:\/[^\s():]+)+\.(?:ts|tsx|js|jsx|mjs|cjs)):\d+:\d+/.exec(line);
+    const match = /(?:\(| at )((?:\/|[A-Za-z]:[\\/]).+\.(?:ts|tsx|js|jsx|mjs|cjs)):\d+:\d+\)?$/.exec(line);
     if (match?.[1] && !match[1].endsWith("jest-shims.ts")) {
       return match[1];
     }
@@ -26,26 +26,26 @@ function resolveCallerFile(): string | null {
 
 export function installJestShims(): void {
   const g = globalThis as typeof globalThis & { jest?: JestLike };
-  const targets: JestLike[] = [];
+  const targets = new Set<JestLike>();
 
-  if (g.jest && typeof g.jest === "object") targets.push(g.jest);
+  if (g.jest && typeof g.jest === "object") targets.add(g.jest);
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const bunTest = require("bun:test") as { jest?: JestLike };
-    if (bunTest.jest && typeof bunTest.jest === "object") targets.push(bunTest.jest);
+    if (bunTest.jest && typeof bunTest.jest === "object") targets.add(bunTest.jest);
   } catch {
     // ignore
   }
 
-  if (targets.length === 0) {
+  if (targets.size === 0) {
     g.jest = {};
-    targets.push(g.jest);
+    targets.add(g.jest);
   }
 
   for (const existing of targets) {
     patchJest(existing);
   }
-  g.jest = targets[0]!;
+  g.jest = targets.values().next().value!;
 }
 
 function patchJest(existing: JestLike): void {
@@ -103,30 +103,16 @@ function patchJest(existing: JestLike): void {
     };
   }
 
+  const requireFromCaller = (id: string) => {
+    const caller = resolveCallerFile();
+    return caller ? createRequire(caller)(id) : require(id);
+  };
+
   if (typeof existing.requireActual !== "function") {
-    existing.requireActual = (id: string) => {
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        return require(id);
-      } catch (err) {
-        // Jest resolves relative ids against the CALLING file; a plain require
-        // would resolve against this shim. Re-resolve from the caller.
-        if (id.startsWith(".")) {
-          const caller = resolveCallerFile();
-          if (caller) {
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            return require(path.resolve(path.dirname(caller), id));
-          }
-        }
-        throw err;
-      }
-    };
+    existing.requireActual = requireFromCaller;
   }
   if (typeof existing.requireMock !== "function") {
-    existing.requireMock = (id: string) => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      return require(id);
-    };
+    existing.requireMock = requireFromCaller;
   }
   if (typeof existing.isMockFunction !== "function") {
     existing.isMockFunction = (fn: unknown) =>

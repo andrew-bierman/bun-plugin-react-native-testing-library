@@ -46,6 +46,19 @@ describe("jest-compat: module mocking", () => {
     expect(mocked.value).toBe(99);
   });
 
+  test("requireMock finds a caller-relative mock", () => {
+    const j = jest as unknown as { requireMock: (id: string) => unknown };
+    jest.mock("./host-module.ts", () => ({ value: 49 }));
+    expect(j.requireMock("./host-module.ts")).toMatchObject({ value: 49 });
+  });
+
+  test("partial factory can preserve real exports captured before the mock", () => {
+    const j = jest as unknown as { requireActual: (id: string) => Record<string, unknown> };
+    const actual = { ...j.requireActual("./partial-module.ts") };
+    jest.mock("./partial-module.ts", () => ({ ...actual, bonus: 3 }));
+    expect(require("./partial-module.ts")).toMatchObject({ value: 7, name: "real", bonus: 3 });
+  });
+
   test("bare jest.mock (no factory) fails loudly with the migration pointer", () => {
     const j = jest as unknown as { mock: (id: string, factory?: () => unknown) => void };
     // Factory-less jest.mock cannot be honored faithfully (no automock in

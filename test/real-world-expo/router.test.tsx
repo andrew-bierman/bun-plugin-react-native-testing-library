@@ -11,10 +11,9 @@
 import { describe, expect, test } from "bun:test";
 import { Text, View } from "react-native";
 import * as fc from "fast-check";
-import { act } from "@testing-library/react-native";
+import { act, fireEvent } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
-// Prefer imperative-api entry — importing `expo-router` pulls Expo.fx + deep screens paths.
-import { router } from "expo-router/build/imperative-api";
+import { Link, router } from "expo-router";
 
 const opts = { numRuns: 8, endOnFailure: true as const };
 
@@ -28,6 +27,7 @@ const routes = {
   index: () => (
     <View testID="home">
       <Text>Home</Text>
+      <Link href="/detail">Open detail</Link>
     </View>
   ),
   detail: () => (
@@ -48,6 +48,15 @@ const routes = {
 };
 
 describe("expo-router renderRouter", () => {
+  test("a Link from the public Expo Router entry navigates", async () => {
+    const pending = renderRouter(routes, { initialUrl: "/" }) as unknown as Promise<unknown> & RouterHelpers;
+    const screen = (await pending) as Awaited<ReturnType<typeof renderRouter>>;
+    await fireEvent.press(screen.getByText("Open detail"));
+    expect(pending.getPathname()).toBe("/detail");
+    expect(screen.getByTestId("detail")).toBeOnTheScreen();
+    await screen.unmount();
+  });
+
   test("initialUrl matches pathname model", async () => {
     await fc.assert(
       fc.asyncProperty(fc.constantFrom("/", "/detail", "/items/42"), async (initialUrl) => {

@@ -80,6 +80,7 @@ function writeConsumer(dir: string, row: MatrixRow, tarball: string): void {
       react: row.react,
       "react-native": row.reactNative,
       "test-renderer": row.testRenderer,
+      "react-test-renderer": row.reactTestRenderer,
     },
   };
   writeFileSync(join(dir, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
@@ -101,8 +102,8 @@ test("matrix smoke render/press", async () => {
       </Pressable>
     </View>,
   );
-  expect(screen.getByTestId("root")).toBeTruthy();
-  fireEvent.press(screen.getByTestId("btn"));
+  expect(screen.getByTestId("root")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByTestId("btn"));
   expect(n).toBe(1);
   await screen.unmount();
 });

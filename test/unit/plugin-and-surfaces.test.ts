@@ -59,6 +59,24 @@ describe("createReactNativePlugin factory", () => {
     expect(plugin.name).toBe("bun-plugin-react-native-testing-library");
   });
 
+  test("Expo Asset's transformer import keeps the regular module", async () => {
+    const dir = `${process.cwd()}/.virt-rn-fixture/node_modules/expo-asset/build`;
+    const nativeFile = `${dir}/resolveAssetSource.native.js`;
+    await Bun.write(nativeFile, "export default () => null;");
+    const plugin = createReactNativePlugin({ strategy: "direct" });
+    plugin.setup!({
+      onResolve(_options, resolve) {
+        expect(resolve({ path: "./resolveAssetSource", importer: `${dir}/Image.js`, namespace: "file" })).toEqual({
+          path: nativeFile,
+        });
+        expect(
+          resolve({ path: "./resolveAssetSource", importer: `${dir}/Asset.fx.js`, namespace: "file" }),
+        ).toBeUndefined();
+      },
+      onLoad() {},
+    } as Parameters<NonNullable<typeof plugin.setup>>[0]);
+  });
+
   test("namespace onLoad transforms a relative fixture via callbacks", async () => {
     type ResolveCb = (args: {
       path: string;

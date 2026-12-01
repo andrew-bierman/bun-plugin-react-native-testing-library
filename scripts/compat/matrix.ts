@@ -12,7 +12,8 @@ export type MatrixRow = {
   platform: "ios" | "android";
   reactNative: string;
   react: string;
-  testRenderer: string;
+  testRenderer?: string;
+  reactTestRenderer?: string;
   rntl: string;
 };
 
@@ -35,6 +36,15 @@ export const FULL_ROWS: readonly MatrixRow[] = [
     react: "19.1.0",
     testRenderer: "1.1.0",
     rntl: "14.0.1",
+  },
+  {
+    id: "rn087-rntl133-ios",
+    kind: "full",
+    platform: "ios",
+    reactNative: "0.87.1",
+    react: "19.2.8",
+    reactTestRenderer: "19.2.8",
+    rntl: "13.3.3",
   },
   {
     id: "rn087-rntl141-ios",

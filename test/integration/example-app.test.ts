@@ -114,6 +114,34 @@ describe("integration: example-app under bun test", () => {
     expect(out).toMatch(/0 fail/);
   }, 60_000);
 
+  test("a Bun-specific tsconfig resolves platform-only aliases before generic files", async () => {
+    writeBunfig(true);
+    const probe = path.join(CACHE, "platform-alias");
+    await Bun.write(path.join(probe, "icon", "index.ios.ts"), 'export const value = "ios";');
+    await Bun.write(path.join(probe, "icon", "index.ts"), 'export const value = "generic";');
+    await Bun.write(path.join(probe, "fallback.ts"), 'export const value = "fallback";');
+    await Bun.write(
+      path.join(CACHE, "tsconfig.bun.json"),
+      JSON.stringify({
+        compilerOptions: { paths: { "@probe/*": ["./platform-alias/*/index.ios.ts", "./platform-alias/*"] } },
+      }),
+    );
+    await Bun.write(
+      path.join(probe, "alias.test.ts"),
+      `import { expect, test } from "bun:test";
+import { value } from "@probe/icon";
+import { value as fallback } from "@probe/fallback";
+test("platform preference and plain fallback", () => {
+  expect(value).toBe("ios");
+  expect(fallback).toBe("fallback");
+});`,
+    );
+
+    const result = await runBunTest(CACHE, ["--tsconfig-override", "./tsconfig.bun.json", "platform-alias"]);
+    expect(result.stderr).toContain("1 pass");
+    expect(result.exitCode).toBe(0);
+  });
+
   test("without preload: suite fails (negative control)", async () => {
     syncExampleApp();
     writeBunfig(false);

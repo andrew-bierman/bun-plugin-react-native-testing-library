@@ -38,11 +38,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: bun install --frozen-lockfile
 
-      # Conventional Commits enforced on PRs only (title + commit range).
-      # Direct pushes to main are not annotated — release still runs via semantic-release.
+      # The fork preserves upstream history and uses Gitmoji for its own commits.
 
       - name: Validate PR commits
-        if: github.event_name == 'pull_request'
+        if: github.repository == 'crvouga/bun-plugin-react-native-testing-library' && github.event_name == 'pull_request'
         run: |
           set +e
           bunx commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
@@ -134,7 +133,7 @@ jobs:
   release:
     timeout-minutes: 30
     name: Release
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.repository == 'crvouga/bun-plugin-react-native-testing-library' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [commitlint, check-linux, check-macos]
     runs-on: ubuntu-latest
     permissions:

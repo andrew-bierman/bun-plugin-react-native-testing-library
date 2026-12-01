@@ -34,3 +34,7 @@ Intercept resolution failures at **preload time instead**:
 - Cap and prune the scan: skip `node_modules` and dot-directories, bound file count and depth, and skip the dev repo itself when its own tests intentionally reference unresolvable packages.
 
 Applicability note: the same constraint applies to anything else that wanted resolver-level failure hooks under `bun test` — error enrichment, auto-shim suggestions, telemetry on missing packages. The preload scan pattern (or a doctor-style audit that resolves the consumer's dependency tree) is the working substitute until Bun changes this behavior.
+
+## Platform-only TypeScript aliases
+
+The same resolver boundary applies to `tsconfig.json` aliases such as `@/info-icon` when the target contains only `index.ios.tsx`. A catch-all `onResolve` handler never sees the failing import. Give Bun explicit platform candidates in a test-specific `paths` mapping and pass it with `bun test --tsconfig-override ./tsconfig.bun.json`. The [migration guide](../../migration-jest.md#app-setup-and-module-mappings) includes the configuration, and the example-app integration suite checks platform precedence and the plain-file fallback.

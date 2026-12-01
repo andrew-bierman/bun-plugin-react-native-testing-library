@@ -3,7 +3,7 @@
  */
 
 import { readdirSync, existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { mock } from "bun:test";
 import type { LibraryShim } from "../helpers.ts";
 import { mockBoth, tryRequire, loadConsumerReact, packageResolves } from "../helpers.ts";
@@ -153,6 +153,12 @@ export const expoCoreShim: LibraryShim = {
 
     // Install expo global polyfill when available (web implementations of EventEmitter etc.)
     try {
+      // Expo's emitted global declarations import names that exist only as types.
+      const entry = Bun.resolveSync("expo-modules-core", cwd);
+      if (entry.endsWith(".js")) {
+        const declarations = join(dirname(entry), "ts-declarations", "global.js");
+        if (existsSync(declarations)) mock.module(declarations, () => ({}));
+      }
       const poly = tryRequire("expo-modules-core/src/polyfill/dangerous-internal", cwd) as {
         installExpoGlobalPolyfill?: () => void;
       } | null;
