@@ -1,5 +1,5 @@
 import type { LibraryShim } from "./helpers.ts";
-import { mockBoth, tryRequire, loadConsumerReact } from "./helpers.ts";
+import { mockBoth, tryRequire, loadConsumerReact, packageResolves } from "./helpers.ts";
 
 export const safeAreaShim: LibraryShim = {
   name: "safe-area",
@@ -107,5 +107,21 @@ export const screensShim: LibraryShim = {
     };
 
     mockBoth("react-native-screens", () => api, cwd);
+    if (packageResolves("react-native-screens/experimental", cwd)) {
+      // Expo Router imports the experimental v4 entry for native stack and split view.
+      mockBoth(
+        "react-native-screens/experimental",
+        () => ({
+          SafeAreaView: RN.SafeAreaView ?? RN.View,
+          Stack: { Host: api.ScreenStack, Screen, HeaderConfig: api.ScreenStackHeaderConfig },
+          Split: {
+            Host: passthrough("SplitHost"),
+            Column: passthrough("SplitColumn"),
+            Inspector: passthrough("SplitInspector"),
+          },
+        }),
+        cwd,
+      );
+    }
   },
 };

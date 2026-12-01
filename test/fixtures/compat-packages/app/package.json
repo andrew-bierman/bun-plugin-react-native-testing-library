@@ -1,0 +1,10 @@
+{
+  "name": "compat-packages-app",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "bun-rn-compat-empty": "file:../empty",
+    "bun-rn-compat-probe": "file:../probe",
+    "react": "19.2.8"
+  }
+}

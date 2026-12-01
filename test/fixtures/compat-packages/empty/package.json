@@ -1,0 +1,6 @@
+{
+  "name": "bun-rn-compat-empty",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": "./index.ts"
+}

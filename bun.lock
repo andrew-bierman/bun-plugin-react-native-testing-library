@@ -31,11 +31,16 @@
         "typescript": "^5.8.2",
       },
       "peerDependencies": {
-        "@testing-library/react-native": ">=14.0.0",
+        "@testing-library/react-native": "^13.3.3 || >=14.0.0",
         "react": ">=19.0.0",
         "react-native": ">=0.78.0",
+        "react-test-renderer": ">=19.0.0",
         "test-renderer": ">=1.0.0",
       },
+      "optionalPeers": [
+        "react-test-renderer",
+        "test-renderer",
+      ],
     },
   },
   "packages": {

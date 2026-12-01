@@ -3,32 +3,49 @@
  * Fills gaps RNTL / library mocks probe (`advanceTimersByTimeAsync`, etc.).
  */
 
+import { createRequire } from "node:module";
+
 type JestLike = Record<string, unknown>;
 
 let warnedJestMock = false;
 
+/**
+ * Best-effort caller-file resolution for requireActual's relative ids:
+ * the first stack frame outside this shim.
+ */
+function resolveCallerFile(): string | null {
+  const stack = new Error().stack?.split("\n") ?? [];
+  for (const line of stack) {
+    const match = /(?:\(| at )((?:\/|[A-Za-z]:[\\/]).+\.(?:ts|tsx|js|jsx|mjs|cjs)):\d+:\d+\)?$/.exec(line);
+    if (match?.[1] && !match[1].endsWith("jest-shims.ts")) {
+      return match[1];
+    }
+  }
+  return null;
+}
+
 export function installJestShims(): void {
   const g = globalThis as typeof globalThis & { jest?: JestLike };
-  const targets: JestLike[] = [];
+  const targets = new Set<JestLike>();
 
-  if (g.jest && typeof g.jest === "object") targets.push(g.jest);
+  if (g.jest && typeof g.jest === "object") targets.add(g.jest);
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const bunTest = require("bun:test") as { jest?: JestLike };
-    if (bunTest.jest && typeof bunTest.jest === "object") targets.push(bunTest.jest);
+    if (bunTest.jest && typeof bunTest.jest === "object") targets.add(bunTest.jest);
   } catch {
     // ignore
   }
 
-  if (targets.length === 0) {
+  if (targets.size === 0) {
     g.jest = {};
-    targets.push(g.jest);
+    targets.add(g.jest);
   }
 
   for (const existing of targets) {
     patchJest(existing);
   }
-  g.jest = targets[0]!;
+  g.jest = targets.values().next().value!;
 }
 
 function patchJest(existing: JestLike): void {
@@ -86,17 +103,16 @@ function patchJest(existing: JestLike): void {
     };
   }
 
+  const requireFromCaller = (id: string) => {
+    const caller = resolveCallerFile();
+    return caller ? createRequire(caller)(id) : require(id);
+  };
+
   if (typeof existing.requireActual !== "function") {
-    existing.requireActual = (id: string) => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      return require(id);
-    };
+    existing.requireActual = requireFromCaller;
   }
   if (typeof existing.requireMock !== "function") {
-    existing.requireMock = (id: string) => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      return require(id);
-    };
+    existing.requireMock = requireFromCaller;
   }
   if (typeof existing.isMockFunction !== "function") {
     existing.isMockFunction = (fn: unknown) =>
@@ -111,6 +127,31 @@ function patchJest(existing: JestLike): void {
           "[rn-bun] jest.mock() is not supported under bun test. Use mock.module() from bun:test, or rely on bun-plugin-react-native-testing-library libraryMocks.",
         );
       }
+    };
+  } else {
+    // Native jest.mock requires a factory and throws a bare TypeError for a
+    // missing one. Keep the factory path native (it maps to mock.module),
+    // and make the factory-less failure carry the migration pointer.
+    const nativeMock = existing.mock as (id: string, factory?: () => unknown) => void;
+    existing.mock = (id: string, factory?: () => unknown) => {
+      if (typeof factory !== "function") {
+        throw new Error(
+          `[rn-bun] jest.mock('${id}') without a factory is not supported. ` +
+            `Use jest.mock('${id}', () => ({ ... })) or mock.module('${id}', factory) from bun:test — ` +
+            `see docs/migration-jest.md.`,
+        );
+      }
+      return nativeMock(id, factory);
+    };
+  }
+
+  if (typeof existing.resetModules !== "function") {
+    existing.resetModules = () => {
+      throw new Error(
+        "[rn-bun] jest.resetModules() has no bun:test equivalent (module registry is not resettable). " +
+          "Isolate state by splitting tests into separate files, or re-register with mock.module — " +
+          "see docs/migration-jest.md.",
+      );
     };
   }
 }

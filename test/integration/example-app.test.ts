@@ -5,12 +5,13 @@
  * each run does not pay for a fresh `bun install` (~3–15s).
  */
 
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { Pressable, Text, View } from "react-native";
 import { render } from "@testing-library/react-native";
 import { existsSync, mkdirSync, rmSync, writeFileSync, cpSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { packedPluginPath, withInstallLock } from "../helpers/sandbox-stamp.ts";
 
 const ROOT = path.resolve(import.meta.dir, "../..");
 const CACHE = path.join(ROOT, ".virt-rn-fixture", "example-sandbox");
@@ -44,12 +45,13 @@ function packageJson(): string {
       type: "module",
       private: true,
       dependencies: {
-        "bun-plugin-react-native-testing-library": `file:${ROOT}`,
+        "bun-plugin-react-native-testing-library": `file:${packedPluginPath()}`,
         react: "19.2.8",
         "react-native": "0.87.1",
         "@testing-library/react-native": "14.0.1",
         "test-renderer": "1.2.0",
       },
+      // eslint-disable-next-line no-constant-condition
     },
     null,
     2,
@@ -66,17 +68,19 @@ async function ensureCachedInstall(): Promise<void> {
   const needsInstall = !existsSync(path.join(CACHE, "node_modules")) || prev !== next;
   if (!needsInstall) return;
 
-  const install = Bun.spawn({
-    cmd: [process.execPath, "install"],
-    cwd: CACHE,
-    stdout: "pipe",
-    stderr: "pipe",
+  await withInstallLock(async () => {
+    const install = Bun.spawn({
+      cmd: [process.execPath, "install"],
+      cwd: CACHE,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const code = await install.exited;
+    if (code !== 0) {
+      const err = await new Response(install.stderr).text();
+      throw new Error(`example-sandbox install failed: ${err}`);
+    }
   });
-  const code = await install.exited;
-  if (code !== 0) {
-    const err = await new Response(install.stderr).text();
-    throw new Error(`example-sandbox install failed: ${err}`);
-  }
 }
 
 function syncExampleApp(): void {
@@ -93,8 +97,11 @@ function writeBunfig(withPreload: boolean): void {
 }
 
 describe("integration: example-app under bun test", () => {
+  // A cold install of the React Native sandbox can take minutes on a fresh CI runner.
+  // Do it once up front so each test's timeout only covers what it asserts.
+  beforeAll(ensureCachedInstall, 300_000);
+
   test("with preload: suite passes", async () => {
-    await ensureCachedInstall();
     syncExampleApp();
     writeBunfig(true);
 
@@ -106,8 +113,35 @@ describe("integration: example-app under bun test", () => {
     expect(out).toMatch(/0 fail/);
   }, 60_000);
 
+  test("a Bun-specific tsconfig resolves platform-only aliases before generic files", async () => {
+    writeBunfig(true);
+    const probe = path.join(CACHE, "platform-alias");
+    await Bun.write(path.join(probe, "icon", "index.ios.ts"), 'export const value = "ios";');
+    await Bun.write(path.join(probe, "icon", "index.ts"), 'export const value = "generic";');
+    await Bun.write(path.join(probe, "fallback.ts"), 'export const value = "fallback";');
+    await Bun.write(
+      path.join(CACHE, "tsconfig.bun.json"),
+      JSON.stringify({
+        compilerOptions: { paths: { "@probe/*": ["./platform-alias/*/index.ios.ts", "./platform-alias/*"] } },
+      }),
+    );
+    await Bun.write(
+      path.join(probe, "alias.test.ts"),
+      `import { expect, test } from "bun:test";
+import { value } from "@probe/icon";
+import { value as fallback } from "@probe/fallback";
+test("platform preference and plain fallback", () => {
+  expect(value).toBe("ios");
+  expect(fallback).toBe("fallback");
+});`,
+    );
+
+    const result = await runBunTest(CACHE, ["--tsconfig-override", "./tsconfig.bun.json", "platform-alias"]);
+    expect(result.stderr).toContain("1 pass");
+    expect(result.exitCode).toBe(0);
+  });
+
   test("without preload: suite fails (negative control)", async () => {
-    await ensureCachedInstall();
     syncExampleApp();
     writeBunfig(false);
 

@@ -4,9 +4,9 @@
  *
  *   bun run scripts/run-canaries.ts
  */
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { CANARIES } from "../test/meta/canaries/defs.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -48,10 +48,10 @@ function prepareTempRoot(): string {
   for (const rel of ["src", "test", "package.json", "bunfig.toml", "tsconfig.json"]) {
     const from = join(ROOT, rel);
     if (!existsSync(from)) continue;
-    cpSync(from, join(dir, rel), { recursive: true });
+    cpSync(from, join(dir, rel), { recursive: true, filter: (source) => basename(source) !== "node_modules" });
   }
   // Reuse installed deps
-  cpSync(join(ROOT, "node_modules"), join(dir, "node_modules"), { recursive: true });
+  symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "dir");
   return dir;
 }
 
