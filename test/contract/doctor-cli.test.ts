@@ -6,11 +6,17 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const DOCTOR = path.resolve(import.meta.dir, "../../scripts/doctor.ts");
+const ROOT = path.resolve(import.meta.dir, "../..");
+const DOCTOR = path.join(ROOT, "scripts/doctor.ts");
+
+function makeConsumerFixture(): string {
+  const fixtures = path.join(ROOT, ".virt-rn-fixture");
+  mkdirSync(fixtures, { recursive: true });
+  return mkdtempSync(path.join(fixtures, "doctor-cli-"));
+}
 
 async function runDoctor(args: string[], cwd: string): Promise<{ code: number; out: string }> {
   const proc = Bun.spawn({
@@ -30,14 +36,17 @@ async function runDoctor(args: string[], cwd: string): Promise<{ code: number; o
 
 describe("contract: bun-rn-doctor CLI", () => {
   test("audit exits 0 and reports coverage on a covered project", async () => {
-    const { code, out } = await runDoctor(["audit"], path.resolve(import.meta.dir, "../.."));
+    const { code, out } = await runDoctor(["audit"], ROOT);
     expect(code).toBe(0);
     expect(out).toContain("compat audit: clean");
     expect(out).toMatch(/Registry shims:/);
+    const json = await runDoctor(["audit", "--json"], ROOT);
+    expect(json.code).toBe(0);
+    expect(JSON.parse(json.out).uncovered).toEqual([]);
   }, 60_000);
 
   test("audit exits 1 with scaffold suggestions on uncovered deps", async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "doctor-cli-"));
+    const dir = makeConsumerFixture();
     try {
       writeFileSync(
         path.join(dir, "package.json"),
@@ -53,13 +62,16 @@ describe("contract: bun-rn-doctor CLI", () => {
       expect(code).toBe(1);
       expect(out).toContain("uncovered");
       expect(out).toContain("bun-rn-doctor scaffold react-native-fancy-view");
+      const json = await runDoctor(["audit", "--json"], dir);
+      expect(json.code).toBe(1);
+      expect(JSON.parse(json.out).uncovered).toEqual(["react-native-fancy-view"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
 
   test("scaffold writes the starter and prints the registration snippet", async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "doctor-cli-scaffold-"));
+    const dir = makeConsumerFixture();
     try {
       const { code, out } = await runDoctor(["scaffold", "react-native-fancy-view"], dir);
       expect(code).toBe(0);
@@ -72,7 +84,7 @@ describe("contract: bun-rn-doctor CLI", () => {
   }, 60_000);
 
   test("unknown command exits 2", async () => {
-    const { code, out } = await runDoctor(["nonsense"], path.resolve(import.meta.dir, "../.."));
+    const { code, out } = await runDoctor(["nonsense"], ROOT);
     expect(code).toBe(2);
     expect(out).toMatch(/unknown command/);
   }, 60_000);

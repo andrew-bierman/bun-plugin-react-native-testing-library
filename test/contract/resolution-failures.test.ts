@@ -6,8 +6,8 @@
  * mock module. Non-ecosystem failures keep Bun's native error.
  */
 
-import { describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { beforeAll, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { buildResolutionError, isEcosystemSpecifier } from "../../src/diagnostics.ts";
 import { pluginSourceStamp, withInstallLock } from "../helpers/sandbox-stamp.ts";
@@ -69,29 +69,31 @@ describe("diagnostics: integration under a real preload spawn", () => {
   const CACHE = path.join(ROOT, ".virt-rn-fixture", "diagnostics-sandbox");
 
   async function ensureSandbox(): Promise<void> {
-    rmSync(CACHE, { recursive: true, force: true });
     mkdirSync(CACHE, { recursive: true });
-    writeFileSync(
-      path.join(CACHE, "package.json"),
-      JSON.stringify({
-        name: "diagnostics-sandbox",
-        type: "module",
-        private: true,
-        dependencies: {
-          "bun-plugin-react-native-testing-library": `file:${ROOT}`,
-          react: "19.2.8",
-        },
-        pluginSourceStamp: pluginSourceStamp(),
-      }),
-    );
-    await withInstallLock(async () => {
-      const install = Bun.spawn({ cmd: [process.execPath, "install"], cwd: CACHE, stdout: "pipe", stderr: "pipe" });
-      const code = await install.exited;
-      if (code !== 0) {
-        const err = await new Response(install.stderr).text();
-        throw new Error(`diagnostics sandbox install failed: ${err.slice(-400)}`);
-      }
+    const manifest = path.join(CACHE, "package.json");
+    const next = JSON.stringify({
+      name: "diagnostics-sandbox",
+      type: "module",
+      private: true,
+      dependencies: {
+        "bun-plugin-react-native-testing-library": `file:${ROOT}`,
+        react: "19.2.8",
+      },
+      pluginSourceStamp: pluginSourceStamp(),
     });
+    const prev = existsSync(manifest) ? readFileSync(manifest, "utf8") : "";
+    if (prev !== next || !existsSync(path.join(CACHE, "node_modules"))) {
+      writeFileSync(manifest, next);
+      await withInstallLock(async () => {
+        const install = Bun.spawn([process.execPath, "install"], {
+          cwd: CACHE,
+          stdout: "ignore",
+          stderr: "pipe",
+        });
+        const [exitCode, stderr] = await Promise.all([install.exited, new Response(install.stderr).text()]);
+        if (exitCode !== 0) throw new Error(`diagnostics sandbox install failed: ${stderr}`);
+      });
+    }
     writeFileSync(
       path.join(CACHE, "bunfig.toml"),
       `[test]\npreload = ["bun-plugin-react-native-testing-library/preload"]\n`,
@@ -124,8 +126,9 @@ test("never runs", () => { expect(true).toBe(true); });
     );
   }
 
+  beforeAll(ensureSandbox, 180_000);
+
   test("unresolvable ecosystem import fails with the structured error", async () => {
-    await ensureSandbox();
     writeProbe(`import "react-native-fancy-view";`);
     const { code, out } = await spawnProbe();
     expect(code).not.toBe(0);
@@ -134,7 +137,6 @@ test("never runs", () => { expect(true).toBe(true); });
   }, 180_000);
 
   test("non-ecosystem unresolvable import keeps Bun's native error", async () => {
-    await ensureSandbox();
     writeProbe(`import "not-a-real-package-xyz";`);
     const { code, out } = await spawnProbe();
     expect(code).not.toBe(0);

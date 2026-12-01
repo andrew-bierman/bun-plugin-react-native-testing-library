@@ -96,18 +96,14 @@ async function main(): Promise<number> {
   }
 
   const report = runDoctorAudit(cwd);
+  const failed = report.uncovered.length > 0 || report.packages.some((p) => !p.loaded);
   if (rest.includes("--json")) {
     console.log(JSON.stringify(report, null, 2));
   } else {
     console.log(renderTable(report));
+    console.log(failed ? "compat audit: found gaps (exit 1)" : "compat audit: clean");
   }
-  const failed = report.uncovered.length > 0 || report.packages.some((p) => !p.loaded);
-  if (failed) {
-    console.log("compat audit: found gaps (exit 1)");
-    return 1;
-  }
-  console.log("compat audit: clean");
-  return 0;
+  return failed ? 1 : 0;
 }
 
 process.exitCode = await main();
