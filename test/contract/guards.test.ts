@@ -8,11 +8,11 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { LIBRARY_REGISTRY, registerLibraryMocks } from "../../src/libraries/index.ts";
 import { resolveConfig } from "../../src/config.ts";
-import { pluginSourceStamp, withInstallLock } from "../helpers/sandbox-stamp.ts";
+import { packedPluginPath, withInstallLock } from "../helpers/sandbox-stamp.ts";
 
 const ROOT = path.resolve(import.meta.dir, "../..");
 
@@ -88,20 +88,19 @@ describe("guards: repeated-run isolation", () => {
       // Own sandbox: the config-file spawn suite rewrites its sandbox files
       // every run, so sharing one would race this test's children.
       mkdirSync(SANDBOX, { recursive: true });
-      writeFileSync(
-        path.join(SANDBOX, "package.json"),
-        JSON.stringify({
-          name: "guards-isolation-sandbox",
-          type: "module",
-          private: true,
-          dependencies: {
-            "bun-plugin-react-native-testing-library": `file:${ROOT2}`,
-            react: "19.2.8",
-          },
-          pluginSourceStamp: pluginSourceStamp(),
-        }),
-      );
-      if (!existsSync(path.join(SANDBOX, "node_modules"))) {
+      const manifest = path.join(SANDBOX, "package.json");
+      const next = JSON.stringify({
+        name: "guards-isolation-sandbox",
+        type: "module",
+        private: true,
+        dependencies: {
+          "bun-plugin-react-native-testing-library": `file:${packedPluginPath()}`,
+          react: "19.2.8",
+        },
+      });
+      const prev = existsSync(manifest) ? readFileSync(manifest, "utf8") : "";
+      if (prev !== next || !existsSync(path.join(SANDBOX, "node_modules"))) {
+        writeFileSync(manifest, next);
         await withInstallLock(async () => {
           const install = Bun.spawn({
             cmd: [process.execPath, "install"],

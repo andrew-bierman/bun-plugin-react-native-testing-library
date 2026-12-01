@@ -14,7 +14,7 @@ import path from "node:path";
 import { discoverCompatPackages, loadCompatPackageShims } from "../../src/compat-packages.ts";
 import { registerCompat } from "../../src/index.ts";
 
-import { pluginSourceStamp, withInstallLock } from "../helpers/sandbox-stamp.ts";
+import { packedPluginPath, withInstallLock } from "../helpers/sandbox-stamp.ts";
 import { COMPAT_APP, COMPAT_PROBE, installCompatApp } from "../helpers/compat-package-fixture.ts";
 
 beforeAll(installCompatApp, 60_000);
@@ -89,14 +89,13 @@ describe("contract: compat package under a real preload spawn", () => {
         type: "module",
         private: true,
         dependencies: {
-          "bun-plugin-react-native-testing-library": `file:${ROOT}`,
+          "bun-plugin-react-native-testing-library": `file:${packedPluginPath()}`,
           react: "19.2.8",
           "react-native": "0.87.1",
           "@testing-library/react-native": "14.0.1",
           "test-renderer": "1.2.0",
           "bun-rn-compat-probe": `file:${COMPAT_PROBE}`,
         },
-        pluginSourceStamp: pluginSourceStamp(),
       },
       null,
       2,

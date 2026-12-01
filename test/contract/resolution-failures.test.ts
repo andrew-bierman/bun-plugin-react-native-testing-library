@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { buildResolutionError, isEcosystemSpecifier } from "../../src/diagnostics.ts";
-import { pluginSourceStamp, withInstallLock } from "../helpers/sandbox-stamp.ts";
+import { packedPluginPath, withInstallLock } from "../helpers/sandbox-stamp.ts";
 
 describe("diagnostics: ecosystem shape detection", () => {
   test("react-native, expo, and community shapes qualify", () => {
@@ -76,10 +76,9 @@ describe("diagnostics: integration under a real preload spawn", () => {
       type: "module",
       private: true,
       dependencies: {
-        "bun-plugin-react-native-testing-library": `file:${ROOT}`,
+        "bun-plugin-react-native-testing-library": `file:${packedPluginPath()}`,
         react: "19.2.8",
       },
-      pluginSourceStamp: pluginSourceStamp(),
     });
     const prev = existsSync(manifest) ? readFileSync(manifest, "utf8") : "";
     if (prev !== next || !existsSync(path.join(CACHE, "node_modules"))) {

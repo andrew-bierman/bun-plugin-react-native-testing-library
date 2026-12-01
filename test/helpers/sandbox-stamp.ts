@@ -1,25 +1,34 @@
-/**
- * Shared cache-invalidation stamp for integration sandboxes that install a
- * copy of the plugin via `file:`. Bun copies file: dependencies into
- * node_modules, so any source change (new commit or dirty tree) must produce
- * a new stamp or the sandbox keeps serving a stale copy.
- */
-
 import path from "node:path";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "../..");
+const FIXTURE_ROOT = path.join(REPO_ROOT, ".virt-rn-fixture");
+let pluginTarball: string | undefined;
 
-export function pluginSourceStamp(): string {
-  const rev = Bun.spawnSync(["git", "-C", REPO_ROOT, "rev-parse", "HEAD"]);
-  const head = rev.stdout.toString().trim();
-  const status = Bun.spawnSync(["git", "-C", REPO_ROOT, "status", "--porcelain", "--", "src", "package.json"]);
-  return `${head}:${status.stdout.toString().trim() === "" ? "clean" : "dirty"}`;
+export function packedPluginPath(): string {
+  if (pluginTarball) return pluginTarball;
+
+  // The app sandboxes live inside this checkout, so a directory dependency can copy itself.
+  mkdirSync(FIXTURE_ROOT, { recursive: true });
+  const staging = mkdtempSync(path.join(FIXTURE_ROOT, "pack-"));
+  try {
+    const pack = Bun.spawnSync(
+      [process.execPath, "pm", "pack", "--ignore-scripts", "--destination", staging, "--quiet"],
+      { cwd: REPO_ROOT, stdout: "pipe", stderr: "pipe" },
+    );
+    if (pack.exitCode !== 0) throw new Error(`compat fixture pack failed: ${pack.stderr.toString()}`);
+    const archive = path.join(staging, path.basename(pack.stdout.toString().trim()));
+    const fingerprint = Bun.hash(readFileSync(archive)).toString(16);
+    const target = path.join(FIXTURE_ROOT, `plugin-${fingerprint}.tgz`);
+    renameSync(archive, target);
+    pluginTarball = target;
+    return target;
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
 }
 
-export { REPO_ROOT };
-
-const INSTALL_LOCK_DIR = path.join(REPO_ROOT, ".virt-rn-fixture", ".install-lock");
+const INSTALL_LOCK_DIR = path.join(FIXTURE_ROOT, ".install-lock");
 
 /**
  * Serialize sandbox `bun install` runs. Concurrent installs that copy the same

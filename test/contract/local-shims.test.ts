@@ -16,7 +16,7 @@ import { defineShim } from "../../src/shim.ts";
 import { loadConfig, resolveConfig } from "../../src/config.ts";
 import { registerCompat } from "../../src/index.ts";
 import { exampleLocalShim } from "../../examples/local-shim/example-shim.ts";
-import { pluginSourceStamp, withInstallLock } from "../helpers/sandbox-stamp.ts";
+import { packedPluginPath, withInstallLock } from "../helpers/sandbox-stamp.ts";
 
 const g = globalThis as typeof globalThis & Record<string, unknown>;
 
@@ -143,13 +143,12 @@ describe("contract: local shim under a real preload spawn", () => {
         type: "module",
         private: true,
         dependencies: {
-          "bun-plugin-react-native-testing-library": `file:${ROOT}`,
+          "bun-plugin-react-native-testing-library": `file:${packedPluginPath()}`,
           react: "19.2.8",
           "react-native": "0.87.1",
           "@testing-library/react-native": "14.0.1",
           "test-renderer": "1.2.0",
         },
-        pluginSourceStamp: pluginSourceStamp(),
       },
       null,
       2,
